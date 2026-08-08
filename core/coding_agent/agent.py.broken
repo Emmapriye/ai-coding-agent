@@ -1,0 +1,150 @@
+    def analyze_codebase(
+        self,
+        task: str,
+        keywords: list[str],
+        max_files: int = 8,
+        max_chars: int = 30000,
+    ) -> dict[str, Any]:
+        """
+        Analyze relevant source files for a coding task.
+
+        This method is read-only:
+        - selects files deterministically
+        - reads verified source
+        - sends focused context to the LLM
+        - never modifies project files
+        """
+
+        if not task or not task.strip():
+            return {
+                "success": False,
+                "error": "Task cannot be empty.",
+            }
+
+        selected = self.find_relevant_files(
+            keywords=keywords,
+            max_files=max_files,
+        )
+
+        if not selected:
+            return {
+                "success": False,
+                "error": "No relevant files found.",
+                "selected_files": [],
+            }
+
+        bundle = self.build_source_bundle(
+            selected,
+            max_files=max_files,
+        )
+
+        if not bundle["success"]:
+            return {
+                "success": False,
+                "error": "Unable to build source bundle.",
+                "selected_files": selected,
+                "failed_files": bundle.get(
+                    "failed_files",
+                    [],
+                ),
+            }
+
+        source = bundle["source"]
+
+        if len(source) > max_chars:
+            source = source[:max_chars]
+            source += (
+                "\n\n[ SOURCE TRUNCATED FOR ANALYSIS ]"
+            )
+
+        prompt = f"""
+You are the read-only coding intelligence for this project.
+
+You must analyze the ACTUAL SOURCE CODE provided below.
+
+Do not invent files, functions, classes, dependencies,
+or behavior that cannot be supported by the supplied source.
+
+Do not claim to have modified or executed anything.
+
+TASK
+====
+{task}
+
+VERIFIED SOURCE FILES
+=====================
+{", ".join(bundle["successful_files"])}
+
+SOURCE
+======
+{source}
+
+Return exactly these sections:
+
+ANALYSIS
+--------
+Explain what the current implementation actually does.
+
+RELEVANT FILES
+--------------
+List the files that matter most and explain why.
+
+DATA FLOW
+---------
+Explain how data moves between the relevant components.
+
+DEPENDENCIES
+------------
+Identify imports and component relationships visible in the source.
+
+RISKS
+-----
+Identify concrete implementation risks.
+
+FACTS
+-----
+State conclusions directly supported by the source.
+
+ASSUMPTIONS
+-----------
+Clearly identify anything inferred rather than directly demonstrated.
+
+RECOMMENDED NEXT ACTION
+-----------------------
+Give the safest next engineering step.
+
+READ-ONLY MODE
+--------------
+Do not modify files.
+""".strip()
+
+        result = self.llm.chat(
+            prompt,
+            temperature=0.1,
+        )
+
+        if not result.get("success"):
+            return {
+                "success": False,
+                "error": result.get(
+                    "error",
+                    "Unknown LLM error.",
+                ),
+                "selected_files": bundle[
+                    "successful_files"
+                ],
+            }
+
+        return {
+            "success": True,
+            "content": result.get("content", ""),
+            "model": result.get("model"),
+            "selected_files": bundle[
+                "successful_files"
+            ],
+            "failed_files": bundle.get(
+                "failed_files",
+                [],
+            ),
+            "source_chars": len(source),
+        }

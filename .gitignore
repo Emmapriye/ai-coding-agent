@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.log
+
+memory/*.json
+!memory/.gitkeep
+
+data/
+logs/
+
+*.backup
+*.before_*
+*.broken.*
+*.current_broken
