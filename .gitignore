@@ -15,3 +15,11 @@ logs/
 *.before_*
 *.broken.*
 *.current_broken
+
+# Telegram uploaded projects
+telegram_projects/
+
+# Runtime/generated memory
+memory/__pycache__/
+memory/*.json
+memory/osint/*.json
